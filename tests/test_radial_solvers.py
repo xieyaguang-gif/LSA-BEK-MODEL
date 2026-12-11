@@ -336,7 +336,7 @@ def test_cached_assembly_matches_original(prescribed, damp_mean):
 
 
 def test_transport_seed_keeps_carrier_and_inlet():
-    from examples.continue_radial_sponge import transport_seed
+    from llsa.secondary.radial_continuation import transport_seed
     c = RadialConfig(n=8, harmonics=2)
     r = np.linspace(420, 450, 91)
     op = c.operators(r[0])
@@ -354,7 +354,7 @@ def test_transport_seed_keeps_carrier_and_inlet():
 
 
 def test_smooth_transport_has_no_derivative_jump_at_anchor():
-    from examples.continue_radial_sponge import transport_seed
+    from llsa.secondary.radial_continuation import transport_seed
     c = RadialConfig(n=8, harmonics=1)
     r = np.linspace(420., 460., 101)
     s = c.operators(r[0]).size
@@ -373,7 +373,7 @@ def test_smooth_transport_has_no_derivative_jump_at_anchor():
 
 @pytest.mark.parametrize('via_transport', [False, True])
 def test_fixed_domain_seed_preserves_old_field_and_real_symmetry(via_transport):
-    from examples.continue_radial_sponge import fixed_domain_seed, transport_seed
+    from llsa.secondary.radial_continuation import fixed_domain_seed, transport_seed
     c = RadialConfig(n=8, harmonics=2)
     r = np.linspace(420., 460., 21)
     s = c.operators(r[0]).size
@@ -442,7 +442,7 @@ def test_fixed_buffer_transport_preserves_cylindrical_continuity():
 def test_seed_refinement_preserves_polynomial_and_fourier_field(tmp_path):
     from dataclasses import asdict
     import json
-    from examples.continue_radial_sponge import load_seed
+    from llsa.secondary.radial_continuation import load_seed
     c = RadialConfig(n=8, harmonics=2)
     r = np.linspace(420, 450, 7)
     xi = c.operators(r[0]).grid.xi
@@ -462,7 +462,7 @@ def test_seed_refinement_preserves_polynomial_and_fourier_field(tmp_path):
 
 
 def test_phase_secant_preserves_translating_fourier_wave():
-    from examples.continue_radial_sponge import secant_seed
+    from llsa.secondary.radial_continuation import secant_seed
     c = RadialConfig(n=8, harmonics=3)
     s = c.operators(420.).size
     shape = np.random.default_rng(29).normal(size=s)

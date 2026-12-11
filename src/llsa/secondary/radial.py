@@ -59,7 +59,8 @@ def radial_matrices(op, j, omega):
     rows are zero. C is singular: continuity and pressure are constraints.
     """
     R, m, s, I = op.radius, op.m, op.size, op.I
-    A = op.linear(0, j*op.beta)-1j*j*omega/R*op.M
+    L0 = op.linear(0, j*op.beta)
+    A = L0 - 1j*j*omega/R*op.M
     B, C = np.zeros((s, s), complex), np.zeros((s, s), complex)
     for v in range(3):
         sl = slice(v*m, (v+1)*m)
@@ -70,7 +71,7 @@ def radial_matrices(op, j, omega):
     A[3*m:, :m] += I/R
     B[:m, 3*m:] = I
     B[3*m:, :m] = I
-    A[op.boundary_rows] = op.linear(0, j*op.beta)[op.boundary_rows]
+    A[op.boundary_rows] = L0[op.boundary_rows]
     B[op.boundary_rows] = 0
     C[op.boundary_rows] = 0
     return A, B, C

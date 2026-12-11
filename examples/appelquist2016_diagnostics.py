@@ -10,6 +10,7 @@ import csv
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -21,7 +22,7 @@ from scipy.optimize import brentq
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/'results/appelquist2016_branch_20261029'
 DIAG=BASE/'diagnostics'
-STYLE_SOURCE=Path('/home/lthpc/.codex/skills/lthpc-python-paper-plots/scripts/lthpc_plot_style.py')
+STYLE_SOURCE=Path(os.environ['LLSA_PLOT_STYLE_PATH']) if 'LLSA_PLOT_STYLE_PATH' in os.environ else None
 SEED=ROOT/'results/appelquist2015_hopf_20261029/corrector/N32_dr0.5/fields.npz'
 SEED_GRID=ROOT/'results/appelquist2015_hopf_20261029/weakly_nonlinear/N32_dr0.5/grid_archive.npz'
 REFERENCE=BASE/'literature/reference.json'
@@ -286,6 +287,8 @@ def run(manifest_path,out,plots=True):
 def prepare_style():
     target=DIAG/'plot_style_reference.py'
     if not target.exists():
+        if STYLE_SOURCE is None or not STYLE_SOURCE.is_file():
+            raise RuntimeError('Set LLSA_PLOT_STYLE_PATH to lthpc_plot_style.py before rendering figures')
         DIAG.mkdir(parents=True,exist_ok=True);shutil.copyfile(STYLE_SOURCE,target)
     spec=importlib.util.spec_from_file_location('paper_style',target)
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)

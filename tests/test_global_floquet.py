@@ -130,14 +130,11 @@ def independent_projection(p, base, d, beta_hat, indices):
 
 class TestGlobalFloquet(unittest.TestCase):
     def test_cosine_coordinates_keep_complex_degrees_and_adjoint(self):
-        import sys
-        root = Path(__file__).resolve().parents[1]
-        sys.path.insert(0, str(root/'examples'))
-        from global_floquet_pilot import CoordinateFactor, Deadline
+        from llsa.linalg.factors import CosineCoordinateFactor
         p, q = fixture()
         f = GlobalFloquet(p, q, 17.)
         A = f.J+.05*f.B
-        factor = CoordinateFactor(A, f, Deadline(60.))
+        factor = CosineCoordinateFactor(A, f.nr, f.nh, f.s)
         try:
             rng = np.random.default_rng(942)
             rhs = rng.normal(size=f.size)+1j*rng.normal(size=f.size)
@@ -154,6 +151,8 @@ class TestGlobalFloquet(unittest.TestCase):
         finally:
             factor.close()
 
+    @unittest.skipUnless(os.environ.get('LLSA_FLOQUET_INTEGRATION') == '1',
+                         'historical D2 results check requires LLSA_FLOQUET_INTEGRATION=1')
     def test_e_actual_unstable_lower_radial_refinement(self):
         report = lower_radial_validation()
         self.assertTrue(report['passed'])

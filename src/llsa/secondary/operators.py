@@ -25,6 +25,16 @@ class PierOperators:
         self.M = np.diag(np.r_[np.ones(3*m), np.zeros(m)])
         self.M[self.boundary_rows] = 0
 
+    def with_radius(self, radius):
+        """Return an operator at a new radius sharing cached grid and base flow."""
+        if not np.isfinite(radius) or radius <= 0:
+            raise ValueError("Positive finite radius required")
+        clone = object.__new__(type(self))
+        clone.__dict__.update(self.__dict__)
+        clone.radius = float(radius)
+        clone.re = abs(self.ro) * clone.radius
+        return clone
+
     def linear(self, k, ell, mean_closure=True):
         """A q = i*(omega/R)*M q, components stored [u(z),v(z),w(z),p(z)].
 

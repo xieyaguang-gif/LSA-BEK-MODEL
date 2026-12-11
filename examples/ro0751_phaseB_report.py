@@ -20,7 +20,7 @@ from llsa.secondary.global_radial import radial_differences
 
 RO = -.751
 BETA_A = ROOT/'results/ro0751_global_20261101/phaseA/beta85'
-QA = Path('/home/lthpc/.codex/skills/nature-figure/scripts')
+QA = Path(os.environ['LLSA_FIGURE_QA_DIR']) if 'LLSA_FIGURE_QA_DIR' in os.environ else None
 
 
 def crossing(r, f, valid):

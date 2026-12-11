@@ -10,7 +10,10 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'results/ro_scan_20261101/S0/diag_0p5'
-sys.path.insert(0,'/home/lthpc/.codex/skills/nature-figure/scripts')
+QA_DIR = os.environ.get('LLSA_FIGURE_QA_DIR')
+if not QA_DIR:
+    raise RuntimeError('Set LLSA_FIGURE_QA_DIR to the directory containing audit_panel_alignment.py')
+sys.path.insert(0, QA_DIR)
 from audit_panel_alignment import require_matplotlib_panel_alignment
 
 def main():

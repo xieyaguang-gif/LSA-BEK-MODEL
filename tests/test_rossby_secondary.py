@@ -119,7 +119,7 @@ def test_time_solver_rejects_stale_ro_metadata(waves):
 
 
 def test_pressure_elimination_carries_general_rotation():
-    from examples.pier_pressure_elimination import finite_op
+    from llsa.pier.pressure_elimination import finite_op
     op=finite_op(24,120,ro=-.751,radius=510/.751,beta=68)
     assert op.ro==-.751
     assert op.re==pytest.approx(510)

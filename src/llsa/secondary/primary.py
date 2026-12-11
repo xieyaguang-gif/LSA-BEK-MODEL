@@ -97,6 +97,27 @@ class WaveSolver:
             out[j+self.H] += A@modes[j+self.H]
         return pack(out)
 
+    def alpha_derivative(self, modes, alpha):
+        """Exact analytic derivative d(residual)/d(alpha) in packed real form."""
+        op, H, m, R = self.op, self.H, self.op.m, self.op.radius
+        q = np.asarray(modes).reshape(2*H+1, 4, m)
+        U = op.base[0]
+        out = np.zeros_like(q)
+        for out_n in range(-H, H+1):
+            for j in range(-H, H+1):
+                k = out_n-j
+                if abs(k) > H or k == 0:
+                    continue
+                out[out_n+H, :3] += (1j*k*q[j+H, 0])[None, :]*q[k+H, :3]
+            if out_n != 0:
+                scalar = out_n*(1j*U+(2*out_n*alpha-1j/R)/R)
+                out[out_n+H, :3] += scalar[None, :]*q[out_n+H, :3]
+                out[out_n+H, 0] += 1j*out_n*q[out_n+H, 3]
+                out[out_n+H, 3] += 1j*out_n*q[out_n+H, 0]
+        out = out.reshape(len(modes), op.size)
+        out[:, op.boundary_rows] = 0
+        return pack(out)
+
     def jacobian(self, modes, alpha, omega):
         """Analytic real Jacobian including both signs of every Fourier harmonic."""
         op, H, s = self.op, self.H, self.op.size
@@ -193,8 +214,7 @@ class WaveSolver:
                     raise RuntimeError("Newton converged to the trivial laminar branch")
                 return wave
             Jq = self.jacobian(modes, alpha, omega)
-            da = 1e-6
-            Ja = (self.residual(modes, alpha+da, omega)-self.residual(modes, alpha-da, omega))/(2*da)
+            Ja = self.alpha_derivative(modes, alpha)
             Jw = pack(np.array([-1j*j/self.op.radius*self.op.M@modes[j+self.H]
                                 for j in range(-self.H, self.H+1)]))
             columns = [Jq, (Jw if wavenumber is not None else Ja)[:, None]]
@@ -288,8 +308,7 @@ class WaveSolver:
             if norm < tol:
                 return PrimaryWave(op, float(a), float(w), q, norm, history)
             Jq = self.jacobian(q, a, w)
-            h = 1e-6
-            Ja = (self.residual(q, a+h, w)-self.residual(q, a-h, w))/(2*h)
+            Ja = self.alpha_derivative(q, a)
             Jw = pack(np.array([-1j*j/op.radius*op.M@q[j+self.H]
                                 for j in range(-self.H, self.H+1)]))
             _, phase_jac = self._constraints(q, None)

@@ -37,6 +37,8 @@ htmlcov/
 *.aux
 *.bbl
 *.blg
+*.tex
+*.bib
 
 # Credentials and machine-local configuration
 .env

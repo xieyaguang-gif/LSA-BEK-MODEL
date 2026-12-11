@@ -1,0 +1,111 @@
+"""Local finite-amplitude primary waves, secondary Floquet, time stepping, and DNS base analysis."""
+from ..secondary.continuation import continue_ro
+from ..secondary.diagnostics import secondary_kinematic_defects
+from ..secondary.discretization import PierGrid, inertial_base, pier_grid, rotation_rates, sample_inertial_base
+from ..secondary.dns_floquet import DNSFloquetProblem, DNSFrozenBase, FinitePierOperators, eigen_continuity, observed_shape, shape_overlap
+from ..secondary.equation_audit import (
+    floquet_full_ns_check,
+    independent_laminar_check,
+    isolated_coefficient_checks,
+    primary_equation_defects,
+)
+from ..secondary.floquet import (
+    FloquetProblem,
+    SecondarySaddle,
+    SecondarySpectrum,
+    secondary_derivatives,
+    secondary_pinch,
+    secondary_saddle,
+    secondary_spatial_near,
+    secondary_spectrum,
+)
+from ..secondary.operators import PierOperators
+from ..secondary.primary import PrimaryWave, WaveSolver, pack, unpack
+from ..secondary.time_domain import LinearTimeProblem, TimeGrid, advance, assess_time_convergence, fit_growth, time_grid, viscous_block
+from ..secondary.validation import compare_tables, primary_absolute_threshold
+from .pressure_elimination import Vorticity, finite_op, primary as finite_primary
+from .secondary_analysis import (
+    VortexSlice,
+    build_staggered_pencil,
+    classify_mode_production,
+    compute_radial_group_velocity,
+    discover_secondary_branches,
+    find_secondary_pinch,
+    solve_pencil_near,
+    track_vortex_aligned_branch,
+    verify_briggs_bers_causality,
+    vortex_aligned_wavevector,
+)
+from .staggered import (
+    StaggeredFloquetProblem,
+    StaggeredGrid,
+    StaggeredPierOperators,
+    StaggeredPrimaryWave,
+    StaggeredWaveSolver,
+    staggered_grid,
+    staggered_primary_defects,
+    staggered_secondary_defects,
+)
+
+__all__ = [
+    "DNSFloquetProblem",
+    "DNSFrozenBase",
+    "FinitePierOperators",
+    "FloquetProblem",
+    "LinearTimeProblem",
+    "PierGrid",
+    "PierOperators",
+    "PrimaryWave",
+    "SecondarySaddle",
+    "SecondarySpectrum",
+    "StaggeredFloquetProblem",
+    "StaggeredGrid",
+    "StaggeredPierOperators",
+    "StaggeredPrimaryWave",
+    "StaggeredWaveSolver",
+    "TimeGrid",
+    "VortexSlice",
+    "Vorticity",
+    "WaveSolver",
+    "advance",
+    "assess_time_convergence",
+    "build_staggered_pencil",
+    "classify_mode_production",
+    "compare_tables",
+    "compute_radial_group_velocity",
+    "continue_ro",
+    "discover_secondary_branches",
+    "eigen_continuity",
+    "find_secondary_pinch",
+    "finite_op",
+    "finite_primary",
+    "fit_growth",
+    "floquet_full_ns_check",
+    "independent_laminar_check",
+    "inertial_base",
+    "isolated_coefficient_checks",
+    "observed_shape",
+    "pack",
+    "pier_grid",
+    "primary_absolute_threshold",
+    "primary_equation_defects",
+    "rotation_rates",
+    "sample_inertial_base",
+    "secondary_derivatives",
+    "secondary_kinematic_defects",
+    "secondary_pinch",
+    "secondary_saddle",
+    "secondary_spatial_near",
+    "secondary_spectrum",
+    "shape_overlap",
+    "solve_pencil_near",
+    "staggered_grid",
+    "staggered_primary_defects",
+    "staggered_secondary_defects",
+    "time_grid",
+    "track_vortex_aligned_branch",
+    "unpack",
+    "verify_briggs_bers_causality",
+    "viscous_block",
+    "vortex_aligned_wavevector",
+]

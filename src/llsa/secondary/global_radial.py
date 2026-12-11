@@ -9,8 +9,10 @@ from time import perf_counter
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.linalg import spsolve, splu, gmres, LinearOperator
+from scipy.sparse.linalg import spsolve
 
+from ..linalg.factors import equilibrate_rows
+from ..linalg.radial_linear import RadialLinearSolver
 from .radial import (RadialConfig, radial_matrices, convection, convection_blocks,
                      real_blocks, pack_field, unpack_field)
 
@@ -152,6 +154,44 @@ class GlobalRadial:
                                 else outlet_sponge.profile(self.radii))
         self._linear_cache = {}
         self._radial_derivative = sparse.kron(self.D, sparse.eye(self.width), format='csr')
+
+    @classmethod
+    def from_precomputed(cls, radii, config, *, ops, D, D2, velocity_rows=None,
+                         outlet_sponge=None, sponge_strength=None,
+                         outlet_alpha=0j, outlet_constraints=None):
+        """Construct a lightweight GlobalRadial sharing precomputed radial operators.
+
+        Used by moving-domain template assemblers to avoid re-evaluating local
+        dense operator blocks at every radius without bypassing initialization.
+        """
+        obj = cls.__new__(cls)
+        obj.config = config
+        obj.radii = np.asarray(radii, float).copy()
+        obj.ops = list(ops)
+        obj.D = D
+        obj.D2 = D2
+        obj.H = config.harmonics
+        obj.s = obj.ops[0].size
+        obj.width = (2 * obj.H + 1) * obj.s
+        m = obj.ops[0].m
+        obj.velocity_rows = (
+            np.concatenate([v * m + np.arange(1, m - 1) for v in range(3)])
+            if velocity_rows is None else np.asarray(velocity_rows, int)
+        )
+        obj.outlet_alpha = complex(outlet_alpha)
+        obj.outlet_constraints = dict(outlet_constraints or {})
+        obj.outlet_sponge = outlet_sponge
+        if sponge_strength is None:
+            obj.sponge_strength = (
+                np.zeros(len(obj.radii)) if outlet_sponge is None
+                else outlet_sponge.profile(obj.radii)
+            )
+        else:
+            obj.sponge_strength = np.asarray(sponge_strength, float).copy()
+        obj.coefficients = None
+        obj._linear_cache = {}
+        obj._radial_derivative = None
+        return obj
 
     def _linear_matrix(self, prescribed_outlet):
         """Cache the unchanged linear equations including boundary rows."""
@@ -404,15 +444,26 @@ class GlobalRadial:
             x = gauge.initial_state(q)
             evaluate_state, physical_field = gauge.evaluate, gauge.physical_field
         history = []
-        factors, factor_iteration = None, -1
-        backend = pardiso_backend
-        own_backend = backend is None
-        if linear_solver.startswith('pardiso') and backend is None:
-            from .pardiso_backend import PardisoBackend
-            backend = PardisoBackend()
-        elif not linear_solver.startswith('pardiso') and backend is not None:
+        if not linear_solver.startswith('pardiso') and pardiso_backend is not None:
             raise ValueError('An external PARDISO backend requires a pardiso linear solver')
-        try:
+        solver = RadialLinearSolver(
+            linear_solver=linear_solver,
+            nr=len(self.radii),
+            H=self.H,
+            s=self.s,
+            width=self.width,
+            field_size=field_size,
+            coupled_harmonics=coupled_harmonics,
+            preconditioner_refresh=preconditioner_refresh,
+            complex_high_harmonics=complex_high_harmonics,
+            preconditioner_sweep=preconditioner_sweep,
+            preconditioning_side=preconditioning_side,
+            gmres_restart=gmres_restart,
+            gmres_maxiter=gmres_maxiter,
+            pardiso_backend=pardiso_backend,
+            has_gauge=gauge is not None,
+        )
+        with solver:
             for iteration in range(max_iter+1):
                 started = perf_counter()
                 # A residual costs much less than a Jacobian. In particular, do
@@ -436,160 +487,19 @@ class GlobalRadial:
                     break
                 F, J = evaluate_state(x, jacobian=True)
                 # Row equilibration leaves the Newton equations unchanged.
-                row_scale = np.asarray(abs(J).max(axis=1).toarray()).ravel()
-                row_scale = np.maximum(row_scale, 1e-30)
-                equilibrated, rhs = sparse.diags(1/row_scale)@J, -F/row_scale
+                row_scale, equilibrated = equilibrate_rows(J, floor=1e-30)
+                rhs = -F/row_scale
                 assembled_at = perf_counter()
-                factor_seconds = 0.
-                krylov_iterations = []
-                def monitor(value):
-                    krylov_iterations.append(float(value))
-                    if linear_progress is not None and (len(krylov_iterations) == 1 or len(krylov_iterations) % 20 == 0):
-                        linear_progress(iteration, len(krylov_iterations), float(value))
-                forcing_tolerance = min(.05, max(1e-10, .2*np.sqrt(norm)))
-                if linear_solver == 'direct':
-                    change = spsolve(equilibrated, rhs)
-                elif linear_solver.startswith('pardiso'):
-                    def direct_progress(values):
-                        if stage_progress is not None:
-                            stage_progress(dict(newton_iteration=iteration, **values))
-                    try:
-                        refreshed = (linear_solver == 'pardiso' or backend.matrix is None
-                            or backend.matrix.shape != equilibrated.shape
-                            or backend.newton_steps >= preconditioner_refresh)
-                        if refreshed:
-                            backend.factorize(equilibrated, progress=direct_progress)
-                            factor_iteration = iteration
-                        factor_seconds = perf_counter()-assembled_at
-                        if linear_solver == 'pardiso':
-                            change = backend.solve(rhs)
-                        else:
-                            def krylov_solve():
-                                if preconditioning_side == 'right':
-                                    # Krylov minimizes the current, equilibrated
-                                    # equation residual instead of M^-1 times it.
-                                    operator = LinearOperator(J.shape,
-                                        matvec=lambda v: equilibrated@backend.solve(v), dtype=float)
-                                    y, info = gmres(operator, rhs, rtol=forcing_tolerance, atol=0,
-                                        restart=gmres_restart, maxiter=gmres_maxiter,
-                                        callback=monitor, callback_type='pr_norm')
-                                    return backend.solve(y), info
-                                pre = LinearOperator(J.shape, matvec=backend.solve, dtype=float)
-                                return gmres(equilibrated,rhs,M=pre,rtol=forcing_tolerance,atol=0,
-                                    restart=gmres_restart,maxiter=gmres_maxiter,
-                                    callback=monitor,callback_type='pr_norm')
-                            change, info = krylov_solve()
-                            if info != 0 and not refreshed:
-                                refresh_started = perf_counter()
-                                backend.factorize(equilibrated, progress=direct_progress)
-                                factor_iteration = iteration
-                                factor_seconds += perf_counter()-refresh_started
-                                change, info = krylov_solve()
-                            achieved = np.linalg.norm(equilibrated@change-rhs)/np.linalg.norm(rhs)
-                            if not np.isfinite(achieved) or achieved > forcing_tolerance*(1+1e-6):
-                                info = info or 1
-                            if info != 0:
-                                raise RuntimeError(f'Full-LU-preconditioned GMRES failed: residual {achieved:.3e}')
-                    except Exception as exc:
-                        # A failed native factorization/backsolve must not leave
-                        # an apparently reusable factor for the next station.
-                        backend.close()
-                        raise RuntimeError(f'PARDISO factorization/solve failed: {exc}') from exc
-                else:
-                    # Couple mean and fundamental in the preconditioner: their
-                    # feedback is essential near nonlinear saturation.
-                    groups = [np.arange((2*coupled_harmonics+1)*self.s)]+[
-                        np.arange((2*j-1)*self.s, (2*j+1)*self.s) for j in range(coupled_harmonics+1, self.H+1)]
-                    def factorize():
-                        answer = []
-                        for group_number, local in enumerate(groups):
-                            factor_started = perf_counter()
-                            if stage_progress is not None:
-                                stage_progress(dict(stage='factor_start', newton_iteration=iteration, group=group_number))
-                            ix = np.concatenate([i*self.width+local for i in range(len(self.radii))])
-                            if gauge is not None and group_number == 0:
-                                ix = np.r_[ix, np.arange(field_size,len(x))]
-                            harmonic = coupled_harmonics+group_number
-                            if complex_high_harmonics and group_number and 2*harmonic > self.H:
-                                # dN_j/dq_-j=0 if 2*j>H. This diagonal block is
-                                # complex-linear, so a half-size complex LU is an
-                                # exact substitute for the doubled real LU.
-                                re = ix.reshape(len(self.radii), 2*self.s)[:, :self.s].ravel()
-                                im = re+self.s
-                                matrix = J[re][:, re]+1j*J[im][:, re]
-                                answer.append((ix, splu(matrix.tocsc()),
-                                               (re, im, row_scale[re].copy(), row_scale[im].copy())))
-                            else:
-                                answer.append((ix, splu(equilibrated[ix][:, ix].tocsc()), None))
-                            if stage_progress is not None:
-                                stage_progress(dict(stage='factor_complete', newton_iteration=iteration, group=group_number,
-                                                    seconds=perf_counter()-factor_started))
-                        return answer
-                    if factors is None or iteration-factor_iteration >= preconditioner_refresh:
-                        factors = None  # Release obsolete LU storage before allocating the next factors.
-                        factors = factorize()
-                        factor_iteration = iteration
-                    # Optional block Gauss--Seidel sweeps retain inter-harmonic
-                    # feedback in the preconditioner without increasing LU size.
-                    couplings = []
-                    if preconditioner_sweep != 'diagonal':
-                        for g, (ix, _, _) in enumerate(factors):
-                            lower = np.concatenate([f[0] for f in factors[:g]]) if g else np.array([], int)
-                            upper = (np.concatenate([f[0] for f in factors[g+1:]])
-                                     if g+1 < len(factors) else np.array([], int))
-                            block_rows = equilibrated.tocsr()[ix]
-                            couplings.append((lower, upper, block_rows[:, lower], block_rows[:, upper]))
-                    def solve_block(entry, values):
-                        _, factor, complex_rows = entry
-                        if complex_rows is None:
-                            return factor.solve(values)
-                        _, _, sr, si = complex_rows
-                        v = values.reshape(len(self.radii), 2*self.s)
-                        value = factor.solve(sr*v[:, :self.s].ravel()+1j*si*v[:, self.s:].ravel())
-                        value = value.reshape(len(self.radii), self.s)
-                        return np.concatenate((value.real, value.imag), axis=1).ravel()
-                    def precondition(vector):
-                        answer = np.zeros_like(vector)
-                        for g, entry in enumerate(factors):
-                            ix = entry[0]
-                            rhs_block = vector[ix]
-                            if couplings:
-                                lower, _, L, _ = couplings[g]
-                                rhs_block = rhs_block-L@answer[lower]
-                            answer[ix] = solve_block(entry, rhs_block)
-                        if preconditioner_sweep == 'symmetric':
-                            for g in range(len(factors)-2, -1, -1):
-                                ix = factors[g][0]
-                                lower, upper, L, U = couplings[g]
-                                answer[ix] = solve_block(factors[g], vector[ix]-L@answer[lower]-U@answer[upper])
-                        return answer
-                    pre = LinearOperator(J.shape, matvec=precondition, dtype=float)
-                    factor_seconds = perf_counter()-assembled_at
-                    # Inexact Newton: loose linear solves far from the root,
-                    # tightening as the *nonlinear* residual approaches tolerance.
-                    change, info = gmres(equilibrated, rhs, M=pre, rtol=forcing_tolerance, atol=0,
-                                         restart=gmres_restart, maxiter=gmres_maxiter, callback=monitor,
-                                         callback_type='pr_norm')
-                    if info != 0 and factor_iteration != iteration:
-                        # Reusing an LU only changes the preconditioner. The new
-                        # Jacobian equations and GMRES convergence test are exact.
-                        refresh_started = perf_counter()
-                        factors = None
-                        factors = factorize()
-                        factor_iteration = iteration
-                        factor_seconds += perf_counter()-refresh_started
-                        change, info = gmres(equilibrated, rhs, M=pre, rtol=forcing_tolerance, atol=0,
-                            restart=gmres_restart, maxiter=gmres_maxiter, callback=monitor, callback_type='pr_norm')
-                    if info != 0:
-                        achieved = np.linalg.norm(equilibrated@change-rhs)/np.linalg.norm(rhs)
-                        raise RuntimeError(f"Harmonic-preconditioned GMRES failed: relative linear residual {achieved:.3e}")
-                if not np.all(np.isfinite(change)):
-                    raise RuntimeError("Global Jacobian is singular or ill-conditioned")
-                if linear_solver == 'pardiso-gmres':
-                    factor_age = backend.newton_steps
-                    backend.newton_steps += 1
-                else:
-                    factor_age = iteration-factor_iteration if linear_solver == 'harmonic-gmres' else 0
+                change, factor_seconds, factor_age, krylov_iterations, _ = solver.solve(
+                    iteration=iteration,
+                    J=J,
+                    equilibrated=equilibrated,
+                    rhs=rhs,
+                    row_scale=row_scale,
+                    norm=norm,
+                    linear_progress=linear_progress,
+                    stage_progress=stage_progress,
+                )
                 solved_at = perf_counter()
                 linear_action = J@change
                 linear_error = float(np.linalg.norm(linear_action+F, np.inf)/max(np.linalg.norm(F, np.inf), 1e-30))
@@ -675,9 +585,6 @@ class GlobalRadial:
                 else:
                     raise RuntimeError(f"Global Newton line search failed: relative residual {norm:.3e}")
             raise RuntimeError(f"Global Newton failed after {max_iter} iterations: {history[-1]:.3e}")
-        finally:
-            if own_backend and backend is not None:
-                backend.close()
 
     def solve_mean(self, field, inlet, *, tol=1e-10, max_iter=20):
         """Solve the full zero harmonic with all nonzero harmonics held fixed.

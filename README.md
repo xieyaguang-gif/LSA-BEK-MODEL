@@ -6,9 +6,9 @@ This repository contains the numerical implementation, tests, and example/campai
 
 ## Contents
 
-- `src/llsa/`: BEK base flow; local temporal/spatial spectra; complex-wavenumber saddles; nonlinear primary waves; secondary/Floquet operators; radial/global formulations; full boundary value problems and continuation.
-- `examples/`: calculation, continuation, diagnostic, and plotting drivers. The `roscan_*` scripts include the cross-Rossby workflow; `roscan_nonlinear_solver.py` contains the associated nonlinear correction implementation.
-- `tests/`: numerical and equation-level checks.
+- `src/llsa/`: BEK base flow and coordinate scaling (`baseflow.py`, `scaling.py`); local temporal/spatial spectra and complex-wavenumber saddles (`local/`, `operators.py`, `solvers.py`); sparse direct/Krylov linear algebra (`linalg/`); nonlinear primary waves, pressure-eliminated/staggered secondary operators (`pier/`, `secondary/`); and non-parallel radial BVP, moving-domain harmonic-balance continuation (`radial/moving_domain.py`), and IMEX global Floquet/resolvent solvers (`radial/imex_floquet.py`).
+- `examples/`: calculation, continuation, diagnostic, and plotting drivers. `roscan_nonlinear_solver.py` and `caf_*.py` contain the cross-Rossby and domain-length continuation verification and benchmark workflows.
+- `tests/`: numerical, moving-domain, operator, and equation-level tests.
 - `src/llsa/secondary/references.json`: small packaged literature-reference constants required by the validation module.
 
 The global nonlinear formulation computes rotating-wave branches for specified harmonic truncations, domain boundaries, and damping conditions. A computed branch does not by itself establish temporal stability or turbulent transition.
@@ -45,7 +45,7 @@ The local Reynolds number is positive, `Re = abs(Ro) * R`; `beta` is the azimuth
 
 ```bash
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-  .venv/bin/python -m pytest -q tests/test_numerics.py \
+  .venv/bin/python -m pytest -q tests/test_architecture_and_moving_domain.py tests/test_numerics.py \
   -k 'not legacy_table_layouts_and_domain and not archived_matlab_values'
 ```
 

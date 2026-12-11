@@ -302,7 +302,10 @@ class RoutCampaign(H4Campaign):
         fig.savefig(OUT/'fronts_vs_rout.png', dpi=300)
         fig.savefig(OUT/'fronts_vs_rout.pdf')
         plt.close(fig)
-        qa = Path('/home/lthpc/.codex/skills/nature-figure/scripts')
+        qa_env = os.environ.get('LLSA_FIGURE_QA_DIR')
+        if not qa_env:
+            raise RuntimeError('Set LLSA_FIGURE_QA_DIR to run figure PDF text/collision audits')
+        qa = Path(qa_env)
         audits = {}
         for label, argv in (
             ('text', [str(qa/'audit_pdf_text.py'),str(OUT/'fronts_vs_rout.pdf'),'--json']),

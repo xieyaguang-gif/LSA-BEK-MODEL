@@ -21,7 +21,7 @@ import pymupdf as fitz
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "results/fullbvp_global_20261030/phaseB/reference_data"
-SOURCE = Path("/home/lthpc/Desktop/data_bak/doctor-thesis/Transitional/2016 appelquist global nonlinear instability.pdf")
+SOURCE = Path(os.environ.get("LLSA_APPELQUIST2016_PDF", "2016 appelquist global nonlinear instability.pdf"))
 SOURCE_SHA256 = "7c9234c9f57ae9caf19ca572bf062eef307b816b78822d12b119d46c1cb51cce"
 CSV = OUT / "nl01_T6_vrms.csv"
 META = OUT / "nl01_T6_provenance.json"

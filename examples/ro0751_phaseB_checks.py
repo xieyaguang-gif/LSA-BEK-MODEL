@@ -144,7 +144,10 @@ def preparation():
     for package in ('numpy', 'scipy', 'matplotlib', 'fitz'):
         if importlib.util.find_spec(package) is None:
             raise RuntimeError('Missing runtime package: '+package)
-    qa_dir = Path('/home/lthpc/.codex/skills/nature-figure/scripts')
+    qa_env = os.environ.get('LLSA_FIGURE_QA_DIR')
+    if not qa_env:
+        raise RuntimeError('Set LLSA_FIGURE_QA_DIR to the external figure QA scripts directory')
+    qa_dir = Path(qa_env)
     for name in ('audit_panel_alignment.py', 'audit_pdf_text.py', 'audit_figure_collisions.py'):
         if not (qa_dir/name).is_file():
             raise RuntimeError('Missing figure QA tool: '+name)
@@ -230,13 +233,13 @@ commands.sh、run_policy.json、source_contract.json、figure_contract.json 和 
 NUMERICAL_DONE 表示全目标和复核完成；NUMERICAL_STOPPED.json 表示科学停止；FAILED.json 表示执行失败；WORKFLOW_DONE.json 表示报告生成完毕。
 PREPARED/READY_FOR_SUPERVISOR 仅是准备标记。正式数值运行结束后，本文件与 summary.json 自动更新，图像人工审阅另行记录。
 ''')
-    (OUT/'HANDOFF.md').write_text('''# 阶段 B 主管交接
+    (OUT/'HANDOFF.md').write_text(f'''# 阶段 B 主管交接
 
 准备完成；正式长作业未启动。禁止派发 subagent，不要轮询。
 
 主管在本机后台启动一次：
 ```bash
-cd /home/lthpc/Desktop/data_bak/nonlinear_rotating_disk/llsa_python
+cd {ROOT}
 setsid bash results/ro0751_global_20261101/phaseB/commands.sh > results/ro0751_global_20261101/phaseB/run.log 2>&1 < /dev/null &
 ```
 
